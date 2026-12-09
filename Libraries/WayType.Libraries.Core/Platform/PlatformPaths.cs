@@ -22,6 +22,8 @@ public sealed class PlatformPaths : IPlatformPaths
 
     public string HotkeyRestoreTokenPath => Path.Combine(ConfigDirectory, "hotkey-registration.json");
 
+    public string SingleInstanceLockPath => Path.Combine(ConfigDirectory, "instance.lock");
+
     public string UpdateStagingDirectory => Path.Combine(Path.GetTempPath(), AppFolderName, "update");
 
     public PlatformPaths(IEnvironmentVariables? environment = null)

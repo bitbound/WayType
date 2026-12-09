@@ -1,6 +1,7 @@
 ﻿using Avalonia;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using WayType.Libraries.Core.Platform;
 using WayType.Libraries.Updater;
 
 namespace WayType;
@@ -12,6 +13,14 @@ internal sealed class Program
     {
         if (TryRunUpdateHandoff(args))
         {
+            return;
+        }
+
+        using var instanceLock = SingleInstanceLock.TryAcquire(new PlatformPaths().SingleInstanceLockPath);
+
+        if (instanceLock is null)
+        {
+            Console.Error.WriteLine("WayType is already running.");
             return;
         }
 

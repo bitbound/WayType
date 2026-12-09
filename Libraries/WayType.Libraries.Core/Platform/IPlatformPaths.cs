@@ -18,6 +18,8 @@ public interface IPlatformPaths
 
     string HotkeyRestoreTokenPath { get; }
 
+    string SingleInstanceLockPath { get; }
+
     string UpdateStagingDirectory { get; }
 
     void EnsureDirectories();

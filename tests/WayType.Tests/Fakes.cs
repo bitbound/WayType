@@ -75,6 +75,8 @@ public sealed class TestPlatformPaths : IPlatformPaths
 
     public string HotkeyRestoreTokenPath => "/config/waytype/hotkey-registration.json";
 
+    public string SingleInstanceLockPath => "/config/waytype/instance.lock";
+
     public string UpdateStagingDirectory => "/tmp/waytype/update";
 
     public void EnsureDirectories()
