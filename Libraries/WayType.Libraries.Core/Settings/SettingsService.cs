@@ -47,7 +47,7 @@ public sealed class SettingsService : ISettingsService
 
         _paths.EnsureDirectories();
 
-        var contents = JsonSerializer.Serialize(snapshot, WayTypeJson.Options);
+        var contents = JsonSerializer.Serialize(snapshot, WayTypeJson.AppSettingsInfo);
         await _fileStore.WriteAllTextAsync(_paths.SettingsFilePath, contents, cancellationToken);
         _fileStore.RestrictToOwner(_paths.SettingsFilePath);
 
@@ -75,7 +75,7 @@ public sealed class SettingsService : ISettingsService
 
         try
         {
-            return JsonSerializer.Deserialize<AppSettings>(contents, WayTypeJson.Options)
+            return JsonSerializer.Deserialize(contents, WayTypeJson.AppSettingsInfo)
                 ?? new AppSettings();
         }
         catch (JsonException ex)

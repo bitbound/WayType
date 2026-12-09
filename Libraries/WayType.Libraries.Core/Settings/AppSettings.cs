@@ -33,14 +33,18 @@ public sealed class AppSettings
 
     public string Hotkey { get; set; } = DefaultHotkey;
 
-    public int HistoryItemsToKeep { get; set; } = 50;
+    public int HistoryItemsToKeep { get; set; } = DefaultHistoryItemsToKeep;
+
+    public const int DefaultHistoryItemsToKeep = 50;
 
     /// <summary>
     /// Keeps the captured WAV next to each history entry so it can be played back.
     /// </summary>
     public bool KeepRecordings { get; set; } = true;
 
-    public int MaximumRecordingSeconds { get; set; } = 120;
+    public int MaximumRecordingSeconds { get; set; } = DefaultMaximumRecordingSeconds;
+
+    public const int DefaultMaximumRecordingSeconds = 120;
 
     public float SilenceRmsThreshold { get; set; } = DefaultSilenceRmsThreshold;
 
@@ -65,6 +69,11 @@ public sealed class AppSettings
     public bool CheckForUpdates { get; set; } = true;
 
     /// <summary>
+    /// Launches WayType automatically when the user signs in, through an XDG autostart entry.
+    /// </summary>
+    public bool StartOnLogin { get; set; }
+
+    /// <summary>
     /// Raises the log level to Debug so audio capture and portal activity are recorded.
     /// </summary>
     public bool DebugLogging { get; set; }
@@ -72,4 +81,39 @@ public sealed class AppSettings
     public SpeechToTextSettings SpeechToText { get; set; } = new();
 
     public PostProcessingSettings PostProcessing { get; set; } = new();
+
+    public CustomDictionarySettings Dictionary { get; set; } = new();
+
+    public SpeechCommandsSettings SpeechCommands { get; set; } = new();
+}
+
+/// <summary>
+/// Where the spoken commands reach beyond their shipped defaults. The user's own commands live in
+/// speech-commands.json rather than in settings.
+/// </summary>
+public sealed class SpeechCommandsSettings
+{
+    /// <summary>
+    /// The shipped commands the user switched off. Anything absent from the list stays on, so a newly
+    /// shipped command arrives switched on.
+    /// </summary>
+    public List<Guid> DisabledBuiltInIds { get; set; } = [];
+}
+
+/// <summary>
+/// Where the custom dictionary reaches beyond its always-on deterministic replacement. The entries
+/// themselves live in dictionary.json rather than in settings.
+/// </summary>
+public sealed class CustomDictionarySettings
+{
+    /// <summary>
+    /// Sends the replacement terms to the transcription endpoint as a recognition hint
+    /// (initial_prompt). Endpoints that reject the field are retried without it.
+    /// </summary>
+    public bool HintFirstPassEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Adds the entry list to the post-processing prompt so the text model applies it too.
+    /// </summary>
+    public bool IncludeInPostProcessingEnabled { get; set; } = true;
 }

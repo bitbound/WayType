@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using WayType.Libraries.Core.Audio;
+using WayType.Libraries.Core.CustomDictionary;
 using WayType.Libraries.Core.Dictation;
 using WayType.Libraries.Core.History;
 using WayType.Libraries.Core.Input;
@@ -7,6 +8,7 @@ using WayType.Libraries.Core.Platform;
 using WayType.Libraries.Core.Prompts;
 using WayType.Libraries.Core.Settings;
 using WayType.Libraries.Core.Speech;
+using WayType.Libraries.Core.SpeechCommands;
 using WayType.Libraries.Core.Theming;
 using WayType.Libraries.Core.Updates;
 using WayType.Libraries.Native.Linux;
@@ -54,6 +56,8 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<ISettingsService, SettingsService>();
         services.AddSingleton<IPromptService, PromptService>();
+        services.AddSingleton<ICustomDictionaryService, CustomDictionaryService>();
+        services.AddSingleton<ISpeechCommandService, SpeechCommandService>();
         services.AddSingleton<IRecordingStore, RecordingStore>();
         services.AddSingleton<IHistoryService, HistoryService>();
 
@@ -73,10 +77,12 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<ITextInputInjector, RemoteDesktopTextInjector>();
         services.AddSingleton<DesktopEntryInstaller>();
+        services.AddSingleton<IAutostartService, XdgAutostartService>();
         services.AddSingleton<IGlobalHotkeySource, PortalGlobalHotkeySource>();
         services.AddSingleton<ISystemColorSchemeSource, PortalSystemColorSchemeSource>();
 
         services.AddSingleton<IUpdateService, GitHubReleaseUpdateService>();
+        services.AddSingleton<IUpdatePollingService, UpdatePollingService>();
         services.AddSingleton<UpdateHandoffRunner>();
 
         services.AddSingleton<IDictationCoordinator, DictationCoordinator>();
@@ -90,11 +96,15 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<HistoryViewModel>();
         services.AddSingleton<AboutViewModel>();
+        services.AddSingleton<DictionaryViewModel>();
+        services.AddSingleton<PostProcessingViewModel>();
 
         services.AddTransient<MainWindow>();
         services.AddTransient<SettingsView>();
         services.AddTransient<HistoryView>();
         services.AddTransient<AboutView>();
+        services.AddTransient<DictionaryView>();
+        services.AddTransient<PostProcessingView>();
 
         return services;
     }

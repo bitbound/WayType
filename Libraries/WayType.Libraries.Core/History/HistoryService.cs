@@ -176,7 +176,7 @@ public sealed class HistoryService : IHistoryService
 
         try
         {
-            _cached = JsonSerializer.Deserialize<List<HistoryEntry>>(contents, WayTypeJson.Options) ?? [];
+            _cached = JsonSerializer.Deserialize(contents, WayTypeJson.HistoryInfo) ?? [];
         }
         catch (JsonException)
         {
@@ -190,7 +190,7 @@ public sealed class HistoryService : IHistoryService
     {
         _paths.EnsureDirectories();
 
-        var contents = JsonSerializer.Serialize(entries, WayTypeJson.Options);
+        var contents = JsonSerializer.Serialize(entries, WayTypeJson.HistoryInfo);
         await _fileStore.WriteAllTextAsync(_paths.HistoryFilePath, contents, cancellationToken);
         _fileStore.RestrictToOwner(_paths.HistoryFilePath);
     }

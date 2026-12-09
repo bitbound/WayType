@@ -1,10 +1,12 @@
 using Microsoft.Extensions.Logging;
 using WayType.Libraries.Core.Audio;
+using WayType.Libraries.Core.CustomDictionary;
 using WayType.Libraries.Core.History;
 using WayType.Libraries.Core.Input;
 using WayType.Libraries.Core.Prompts;
 using WayType.Libraries.Core.Settings;
 using WayType.Libraries.Core.Speech;
+using WayType.Libraries.Core.SpeechCommands;
 
 namespace WayType.Libraries.Core.Dictation;
 
@@ -15,6 +17,12 @@ public sealed class DictationCoordinator : IDictationCoordinator
 {
     private const float MinimumActiveSampleRatio = 0.01f;
 
+    /// <summary>
+    /// How much of a post-processing failure reason reaches a listener. Long enough for an endpoint
+    /// and its status, short enough to sit on one line of the status indicator.
+    /// </summary>
+    private const int MaxReasonLength = 160;
+
     private readonly ITextInputInjector _injector;
     private readonly ILogger<DictationCoordinator> _logger;
     private readonly TimeProvider _timeProvider;
@@ -23,6 +31,8 @@ public sealed class DictationCoordinator : IDictationCoordinator
     private readonly IRecordingStore _recordings;
     private readonly ISettingsService _settings;
     private readonly IPromptService _prompts;
+    private readonly ICustomDictionaryService _dictionary;
+    private readonly ISpeechCommandService _speechCommands;
     private readonly IHistoryService _history;
     private readonly ISpeechToTextClient _speechToText;
     private readonly ITextGenerationClient _textGeneration;
@@ -36,6 +46,8 @@ public sealed class DictationCoordinator : IDictationCoordinator
         ISpeechToTextClient speechToText,
         ITextGenerationClient textGeneration,
         IPromptService prompts,
+        ICustomDictionaryService dictionary,
+        ISpeechCommandService speechCommands,
         IHistoryService history,
         ITextInputInjector injector,
         ISettingsService settings,
@@ -47,6 +59,8 @@ public sealed class DictationCoordinator : IDictationCoordinator
         _speechToText = speechToText;
         _textGeneration = textGeneration;
         _prompts = prompts;
+        _dictionary = dictionary;
+        _speechCommands = speechCommands;
         _history = history;
         _injector = injector;
         _settings = settings;
@@ -61,6 +75,10 @@ public sealed class DictationCoordinator : IDictationCoordinator
     public bool IsListening => State == DictationState.Listening;
 
     public event EventHandler? StateChanged;
+
+    public event EventHandler<DictationLimitReachedEventArgs>? RecordingLimitReached;
+
+    public event EventHandler<PostProcessingFailedEventArgs>? PostProcessingFailed;
 
     public async Task ToggleAsync(CancellationToken cancellationToken = default)
     {
@@ -140,22 +158,37 @@ public sealed class DictationCoordinator : IDictationCoordinator
     {
         var started = _timeProvider.GetTimestamp();
         var pcm = PcmAudio.Empty;
+        var reachedLimit = false;
 
         try
         {
             using (endOfRecording)
             {
-                endOfRecording.CancelAfter(maxDuration);
+                // The limit gets a source of its own, linked to the one StopAsync cancels. Sharing a
+                // single source would leave no way to tell the two reasons apart after the fact.
+                using var limit = new CancellationTokenSource();
+                using var limitTimer = _timeProvider.CreateTimer(static state => CancelLimit((CancellationTokenSource)state!), limit, maxDuration, Timeout.InfiniteTimeSpan);
+                using var ended = CancellationTokenSource.CreateLinkedTokenSource(endOfRecording.Token, limit.Token);
 
                 pcm = await _recorder
-                    .RecordAsync(_settings.Current.InputDeviceId, endOfRecording.Token, maxDuration, cancellationToken)
+                    .RecordAsync(_settings.Current.InputDeviceId, ended.Token, maxDuration, cancellationToken)
                     .ConfigureAwait(false);
+
+                // A stop that lands in the same instant as the limit reads as the user's stop.
+                reachedLimit = limit.IsCancellationRequested
+                    && !endOfRecording.IsCancellationRequested
+                    && !cancellationToken.IsCancellationRequested;
             }
 
             lock (_gate)
             {
                 _endOfRecording = null;
                 _activeRun = null;
+            }
+
+            if (reachedLimit)
+            {
+                ReportLimitReached(maxDuration);
             }
 
             var silenceThreshold = Math.Clamp(
@@ -182,8 +215,16 @@ public sealed class DictationCoordinator : IDictationCoordinator
             SetState(DictationState.Transcribing);
 
             var wav = PcmProcessor.ToWav(pcm);
-            var transcription = await _speechToText.TranscribeAsync(wav, cancellationToken).ConfigureAwait(false);
-            var finalText = transcription.Trim();
+            var initialPrompt = _settings.Current.Dictionary.HintFirstPassEnabled
+                ? _dictionary.BuildHintPrompt()
+                : null;
+            var transcription = (await _speechToText
+                .TranscribeAsync(wav, initialPrompt, cancellationToken)
+                .ConfigureAwait(false)).Trim();
+
+            // The dictionary replacement runs before history is written, so the entry shows what got
+            // typed. Transcription keeps what the model actually heard.
+            var finalText = _dictionary.Replace(transcription);
             var promptTitle = (string?)null;
 
             if (string.IsNullOrWhiteSpace(finalText))
@@ -206,6 +247,11 @@ public sealed class DictationCoordinator : IDictationCoordinator
                 DurationMs = durationMs,
             };
 
+            if (!string.Equals(finalText, transcription, StringComparison.Ordinal))
+            {
+                historyEntry.Transcription = transcription;
+            }
+
             try
             {
                 await _history.AddAsync(historyEntry, cancellationToken).ConfigureAwait(false);
@@ -224,15 +270,48 @@ public sealed class DictationCoordinator : IDictationCoordinator
 
                 var prompt = _prompts.GetSelected();
                 promptTitle = prompt.Title;
-                var rendered = PromptRenderer.Render(prompt.Instructions, transcription);
+                var dictionaryBlock = _settings.Current.Dictionary.IncludeInPostProcessingEnabled
+                    ? _dictionary.BuildCorrectionBlock()
+                    : null;
 
-                finalText = (await _textGeneration
-                    .CompleteAsync(rendered, cancellationToken)
-                    .ConfigureAwait(false)).Trim();
+                var speechCommandsBlock = _speechCommands.BuildInstructionBlock();
 
-                if (!string.IsNullOrWhiteSpace(finalText))
+                // The model cleans up the deterministic result rather than the raw transcription, so a
+                // dictionary term that PhraseReplacer already fixed survives post-processing.
+                var rendered = PromptRenderer.Render(prompt.Instructions, finalText, dictionaryBlock, speechCommandsBlock);
+
+                string? processed;
+
+                try
                 {
-                    historyEntry.Text = finalText;
+                    processed = (await _textGeneration
+                        .CompleteAsync(rendered.SystemPrompt, rendered.UserPrompt, cancellationToken)
+                        .ConfigureAwait(false)).Trim();
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // The words are already on hand, so a cleanup pass that cannot be reached, timed
+                    // out, or answered badly must not take them along. The raw transcription is typed
+                    // and the reason is reported instead of the whole dictation failing.
+                    if (ex is AiEndpointException or HttpRequestException)
+                    {
+                        _logger.LogWarning(ex, "Post-processing failed; using the raw transcription.");
+                    }
+                    else
+                    {
+                        // Not an endpoint problem but a fault in our own code, so it must stay visible
+                        // in error telemetry even though the take itself is still rescued.
+                        _logger.LogError(ex, "Unexpected post-processing fault; using the raw transcription.");
+                    }
+
+                    ReportPostProcessingFailed(ex.Message);
+                    processed = null;
+                }
+
+                if (!string.IsNullOrWhiteSpace(processed))
+                {
+                    finalText = processed;
+                    historyEntry.Text = processed;
                     historyEntry.Transcription = transcription;
                     historyEntry.PromptTitle = promptTitle;
                     historyEntry.DurationMs = (long)_timeProvider.GetElapsedTime(started, _timeProvider.GetTimestamp()).TotalMilliseconds;
@@ -331,6 +410,53 @@ public sealed class DictationCoordinator : IDictationCoordinator
         return finiteSamples == 0
             ? (0, 0, 0)
             : (peak, (float)Math.Sqrt(sumOfSquares / finiteSamples), (float)activeSamples / finiteSamples);
+    }
+
+    // The timer can fire while a finished run is being torn down, so the source may already be gone.
+    // That race is the normal outcome at the end of a take, not a fault.
+    private static void CancelLimit(CancellationTokenSource limit)
+    {
+        try
+        {
+            limit.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    // The take survives, so this is a notice about what was captured, not a failure. How it is shown
+    // is left to the listener.
+    private void ReportLimitReached(TimeSpan limit)
+    {
+        _logger.LogWarning("The recording hit its {Seconds:0} second limit and stopped.", limit.TotalSeconds);
+
+        RecordingLimitReached?.Invoke(this, new DictationLimitReachedEventArgs(limit));
+    }
+
+    // As with the limit, the dictation itself succeeded and only part of it was lost, so the reason
+    // travels to the listener rather than becoming LastError, which would read as a failed take.
+    private void ReportPostProcessingFailed(string reason)
+    {
+        // The reason is shown on the floating pill, which grows to fit it, and an endpoint detail can
+        // be a whole response body. The log keeps the exception in full.
+        var summary = string.Join(' ', reason.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        if (summary.Length > MaxReasonLength)
+        {
+            var cut = MaxReasonLength;
+
+            // The cap counts UTF-16 code units, so back off a lead surrogate the cut would strand —
+            // HarfBuzz renders an orphaned lead as a visible replacement glyph on the pill.
+            if (char.IsHighSurrogate(summary[cut - 1]))
+            {
+                cut--;
+            }
+
+            summary = string.Concat(summary.AsSpan(0, cut).TrimEnd(), "...");
+        }
+
+        PostProcessingFailed?.Invoke(this, new PostProcessingFailedEventArgs(summary));
     }
 
     private void SetState(DictationState state)

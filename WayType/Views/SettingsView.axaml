@@ -144,6 +144,9 @@
             <CheckBox Content="Check GitHub Releases for updates"
                       IsChecked="{Binding CheckForUpdates}" />
 
+            <CheckBox Content="Start WayType when I sign in"
+                      IsChecked="{Binding StartOnLogin}" />
+
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Content="Create application shortcut"
                       Classes="Primary VariantOutlined"
@@ -238,154 +241,6 @@
 
             <TextBlock Text="{Binding SpeechModelsMessage}" Classes="caption"
                        IsVisible="{Binding ModelSelectionEnabled}" />
-          </StackPanel>
-        </Border>
-
-        <Border Classes="Card">
-          <StackPanel Spacing="10">
-            <TextBlock Classes="h2" Text="Post-processing" />
-            <CheckBox Content="Send the transcription through a text model before typing it"
-                      IsChecked="{Binding PostProcessingEnabled}" />
-
-            <Grid ColumnDefinitions="220,*" RowDefinitions="Auto,Auto,Auto,Auto">
-              <TextBlock Grid.Row="0" Classes="field" Text="OpenAI endpoint" />
-              <TextBox Grid.Row="0" Grid.Column="1"
-                       Text="{Binding PostEndpoint}"
-                       PlaceholderText="http://localhost:13305/v1" />
-
-              <TextBlock Grid.Row="1" Classes="field" Text="API key" Margin="0,10,0,0" />
-              <Grid Grid.Row="1" Grid.Column="1" Margin="0,10,0,0" ColumnDefinitions="*,Auto">
-                <TextBox x:Name="PostApiKeyBox"
-                         Text="{Binding PostApiKey}"
-                         PasswordChar="&#x25CF;"
-                         PlaceholderText="sk-..." />
-                <ToggleButton Grid.Column="1"
-                              Classes="Icon"
-                              IsChecked="{Binding #PostApiKeyBox.RevealPassword}"
-                              ToolTip.Tip="Show the key"
-                              Margin="4,0,0,0">
-                  <Panel>
-                    <PathIcon Data="{StaticResource eye_off_regular}" />
-                    <PathIcon Data="{StaticResource eye_show_regular}"
-                              IsVisible="{Binding #PostApiKeyBox.RevealPassword}" />
-                  </Panel>
-                </ToggleButton>
-              </Grid>
-
-              <TextBlock Grid.Row="2" Classes="field" Text="Model" Margin="0,10,0,0" />
-              <Grid Grid.Row="2" Grid.Column="1" Margin="0,10,0,0" ColumnDefinitions="*,Auto">
-                <ComboBox ItemsSource="{Binding PostModels}"
-                          Text="{Binding PostModelId}"
-                          IsEditable="True"
-                          PlaceholderText="model id" />
-                <Button Grid.Column="1"
-                        Classes="Primary VariantText Small"
-                        Command="{Binding RefreshPostModelsCommand}"
-                        IsEnabled="{Binding !IsLoadingPostModels}"
-                        ToolTip.Tip="Load models from /v1/models"
-                        Margin="8,0,0,0">
-                  <PathIcon Data="{StaticResource arrow_sync_regular}" />
-                </Button>
-              </Grid>
-
-              <TextBlock Grid.Row="3" Classes="field" Text="Timeout (seconds)" Margin="0,10,0,0" />
-              <TextBox Grid.Row="3" Grid.Column="1" Margin="0,10,0,0"
-                       Text="{Binding PostTimeoutSeconds}"
-                       ToolTip.Tip="How long to wait for the text model. Raise it for slow reasoning models." />
-            </Grid>
-
-            <TextBlock Text="{Binding PostModelsMessage}" Classes="caption" />
-
-            <TextBlock Classes="h2" Text="Model overrides" />
-
-            <Grid ColumnDefinitions="220,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
-              <TextBlock Grid.Row="0" Classes="field" Text="Thinking" />
-              <ComboBox Grid.Row="0" Grid.Column="1"
-                        ItemsSource="{Binding ThinkingModes}"
-                        SelectedItem="{Binding ThinkingMode}"
-                        HorizontalAlignment="Left" />
-
-              <TextBlock Grid.Row="1" Classes="field" Text="Reasoning effort" Margin="0,8,0,0" />
-              <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,8,0,0"
-                        ItemsSource="{Binding ReasoningEfforts}"
-                        SelectedItem="{Binding ReasoningEffort}"
-                        HorizontalAlignment="Left" />
-
-              <TextBlock Grid.Row="2" Classes="field" Text="response_format" Margin="0,8,0,0" />
-              <ComboBox Grid.Row="2" Grid.Column="1" Margin="0,8,0,0"
-                        ItemsSource="{Binding ResponseFormats}"
-                        SelectedItem="{Binding ResponseFormat}"
-                        HorizontalAlignment="Left" />
-
-              <TextBlock Grid.Row="3" Classes="field" Text="temperature" Margin="0,8,0,0" />
-              <TextBox Grid.Row="3" Grid.Column="1" Margin="0,8,0,0" Text="{Binding Temperature}" />
-
-              <TextBlock Grid.Row="4" Classes="field" Text="top_p" Margin="0,8,0,0" />
-              <TextBox Grid.Row="4" Grid.Column="1" Margin="0,8,0,0" Text="{Binding TopP}" />
-
-              <TextBlock Grid.Row="5" Classes="field" Text="max_completion_tokens" Margin="0,8,0,0" />
-              <TextBox Grid.Row="5" Grid.Column="1" Margin="0,8,0,0" Text="{Binding MaxCompletionTokens}" />
-
-              <TextBlock Grid.Row="6" Classes="field" Text="max_tokens" Margin="0,8,0,0" />
-              <TextBox Grid.Row="6" Grid.Column="1" Margin="0,8,0,0" Text="{Binding MaxTokens}" />
-
-              <TextBlock Grid.Row="7" Classes="field" Text="frequency_penalty" Margin="0,8,0,0" />
-              <TextBox Grid.Row="7" Grid.Column="1" Margin="0,8,0,0" Text="{Binding FrequencyPenalty}" />
-
-              <TextBlock Grid.Row="8" Classes="field" Text="presence_penalty" Margin="0,8,0,0" />
-              <TextBox Grid.Row="8" Grid.Column="1" Margin="0,8,0,0" Text="{Binding PresencePenalty}" />
-
-              <TextBlock Grid.Row="9" Classes="field" Text="repetition_penalty" Margin="0,8,0,0" />
-              <TextBox Grid.Row="9" Grid.Column="1" Margin="0,8,0,0" Text="{Binding RepetitionPenalty}" />
-
-              <TextBlock Grid.Row="10" Classes="field" Text="seed" Margin="0,8,0,0" />
-              <TextBox Grid.Row="10" Grid.Column="1" Margin="0,8,0,0" Text="{Binding Seed}" />
-
-              <TextBlock Grid.Row="11" Classes="field" Text="stop" Margin="0,8,0,0" />
-              <TextBox Grid.Row="11" Grid.Column="1" Margin="0,8,0,0" Text="{Binding StopSequence}" />
-            </Grid>
-
-            <TextBlock Text="Extra request parameters (raw JSON object, applied last)" Classes="field" />
-            <TextBox Text="{Binding AdvancedOverridesJson}"
-                     AcceptsReturn="True"
-                     TextWrapping="Wrap"
-                     MinHeight="70"
-                     MaxHeight="240"
-                     FontFamily="Consolas,Menlo,monospace" />
-          </StackPanel>
-        </Border>
-
-        <Border Classes="Card">
-          <StackPanel Spacing="10">
-            <TextBlock Classes="h2" Text="Post-processing prompts" />
-
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <ComboBox ItemsSource="{Binding PromptOptions}"
-                        SelectedItem="{Binding SelectedPrompt}"
-                        MinWidth="240" />
-              <Button Content="Create new"
-                      Classes="Primary VariantOutlined"
-                      Command="{Binding CreatePromptCommand}" />
-              <Button Content="Duplicate"
-                      Classes="Default VariantOutlined"
-                      Command="{Binding DuplicatePromptCommand}" />
-              <Button Content="Delete"
-                      Classes="Error VariantText"
-                      Command="{Binding DeletePromptCommand}"
-                      IsEnabled="{Binding !IsPromptReadOnly}" />
-            </StackPanel>
-
-            <TextBox Text="{Binding PromptTitle}"
-                     PlaceholderText="Prompt title"
-                     IsEnabled="{Binding !IsPromptReadOnly}" />
-
-            <TextBox Text="{Binding PromptInstructions}"
-                     AcceptsReturn="True"
-                     TextWrapping="Wrap"
-                     MinHeight="140"
-                     MaxHeight="360"
-                     IsEnabled="{Binding !IsPromptReadOnly}"
-                     PlaceholderText="Instructions. Use ${stt_output} where the transcription should be inserted." />
           </StackPanel>
         </Border>
 

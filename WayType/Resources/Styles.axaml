@@ -30,6 +30,13 @@
     <Setter Property="Foreground" Value="{DynamicResource SuccessColor}" />
   </Style>
 
+  <!-- A rejected field keeps the text that was typed so it can be corrected, so the border carries the
+       rejection and the caption below the box carries the reason. -->
+  <Style Selector="TextBox.FieldError">
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorColor}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
   <Style Selector="Border.Card">
     <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
@@ -52,6 +59,23 @@
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="10,7" />
     <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.Tip">
+    <Setter Property="Background" Value="{DynamicResource PrimaryHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryColor}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="12" />
+  </Style>
+
+  <Style Selector="Border.Phrase">
+    <Setter Property="Background" Value="{DynamicResource BackgroundGrayBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="Margin" Value="0,0,8,8" />
   </Style>
 
   <Style Selector="ToggleButton.Icon">

@@ -67,6 +67,10 @@ public sealed class TestPlatformPaths : IPlatformPaths
 
     public string PromptsFilePath => "/config/waytype/prompts.json";
 
+    public string DictionaryFilePath => "/config/waytype/dictionary.json";
+
+    public string SpeechCommandsFilePath => "/config/waytype/speech-commands.json";
+
     public string HistoryFilePath => "/data/waytype/history.json";
 
     public string AudioDirectory => "/data/waytype/audio";
@@ -142,13 +146,16 @@ public sealed class FakeSpeechToTextClient : ISpeechToTextClient
 
     public List<byte[]> Received { get; } = [];
 
+    public List<string?> InitialPrompts { get; } = [];
+
     public List<string?> ListEndpoints { get; } = [];
 
     public Exception? Throw { get; set; }
 
-    public Task<string> TranscribeAsync(byte[] wavBytes, CancellationToken cancellationToken = default)
+    public Task<string> TranscribeAsync(byte[] wavBytes, string? initialPrompt = null, CancellationToken cancellationToken = default)
     {
         Received.Add(wavBytes);
+        InitialPrompts.Add(initialPrompt);
 
         if (Throw is not null)
         {
@@ -172,13 +179,13 @@ public sealed class FakeTextGenerationClient : ITextGenerationClient
 
     public Exception? Throw { get; set; }
 
-    public List<string> Prompts { get; } = [];
+    public List<(string System, string User)> Prompts { get; } = [];
 
     public List<string?> ListEndpoints { get; } = [];
 
-    public Task<string> CompleteAsync(string prompt, CancellationToken cancellationToken = default)
+    public Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken cancellationToken = default)
     {
-        Prompts.Add(prompt);
+        Prompts.Add((systemPrompt, userPrompt));
 
         if (Throw is not null)
         {

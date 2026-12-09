@@ -75,7 +75,7 @@ public sealed class PromptService : IPromptService
         var prompt = new TranscriptionPrompt
         {
             Title = string.IsNullOrWhiteSpace(title) ? NewPromptTitle : title.Trim(),
-            Instructions = "Instructions for the text model.\n\nTranscription:\n${stt_output}",
+            Instructions = "Instructions for the text model.",
         };
 
         var prompts = ReadUserPrompts();
@@ -168,7 +168,7 @@ public sealed class PromptService : IPromptService
 
         try
         {
-            var prompts = JsonSerializer.Deserialize<List<TranscriptionPrompt>>(contents, WayTypeJson.Options) ?? [];
+            var prompts = JsonSerializer.Deserialize(contents, WayTypeJson.PromptsInfo) ?? [];
 
             return [.. prompts.Where(prompt => !prompt.IsBuiltIn)];
         }
@@ -182,7 +182,7 @@ public sealed class PromptService : IPromptService
     {
         _paths.EnsureDirectories();
 
-        var contents = JsonSerializer.Serialize(prompts, WayTypeJson.Options);
+        var contents = JsonSerializer.Serialize(prompts, WayTypeJson.PromptsInfo);
         await _fileStore.WriteAllTextAsync(_paths.PromptsFilePath, contents, cancellationToken);
         _fileStore.RestrictToOwner(_paths.PromptsFilePath);
     }

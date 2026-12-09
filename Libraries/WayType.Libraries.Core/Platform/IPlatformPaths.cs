@@ -10,6 +10,10 @@ public interface IPlatformPaths
 
     string PromptsFilePath { get; }
 
+    string DictionaryFilePath { get; }
+
+    string SpeechCommandsFilePath { get; }
+
     string HistoryFilePath { get; }
 
     string AudioDirectory { get; }

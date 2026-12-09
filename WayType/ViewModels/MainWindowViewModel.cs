@@ -51,13 +51,16 @@ public partial class MainWindowViewModel : ViewModelBase<MainWindow>, IMainWindo
     [ObservableProperty]
     private string? _updateVersion;
 
+    private readonly ISnackbarService _snackbars;
+
     public MainWindowViewModel(
         INavigationProvider navigation,
         IServiceProvider serviceProvider,
         IDictationCoordinator dictation,
         IGlobalHotkeySource hotkeys,
         ISettingsService settings,
-        IUpdateService updates)
+        IUpdateService updates,
+        ISnackbarService snackbars)
     {
         _navigation = navigation;
         _serviceProvider = serviceProvider;
@@ -65,8 +68,11 @@ public partial class MainWindowViewModel : ViewModelBase<MainWindow>, IMainWindo
         _hotkeys = hotkeys;
         _settings = settings;
         _updates = updates;
+        _snackbars = snackbars;
 
         _dictation.StateChanged += (_, _) => Dispatcher.UIThread.Post(RefreshDictationStatus);
+        _dictation.RecordingLimitReached += (_, args) => Dispatcher.UIThread.Post(() => ReportRecordingLimit(args.Limit));
+        _dictation.PostProcessingFailed += (_, args) => Dispatcher.UIThread.Post(() => ReportPostProcessingSkipped(args.Reason));
         _hotkeys.Activated += (_, _) => Dispatcher.UIThread.Post(OnHotkeyActivated);
         _hotkeys.Deactivated += (_, _) => Dispatcher.UIThread.Post(OnHotkeyDeactivated);
         _hotkeys.BindingLost += (_, _) => Dispatcher.UIThread.Post(OnHotkeyBindingLost);
@@ -81,6 +87,8 @@ public partial class MainWindowViewModel : ViewModelBase<MainWindow>, IMainWindo
         await base.OnInitializeAsync();
 
         NavigationItems.Add(new NavItemViewModel("settings_regular", "Settings", _navigation, typeof(SettingsViewModel)));
+        NavigationItems.Add(new NavItemViewModel("book_regular", "Dictionary", _navigation, typeof(DictionaryViewModel)));
+        NavigationItems.Add(new NavItemViewModel("magic_wand_regular", "Post-processing", _navigation, typeof(PostProcessingViewModel)));
         NavigationItems.Add(new NavItemViewModel("history_regular", "History", _navigation, typeof(HistoryViewModel)));
         NavigationItems.Add(new NavItemViewModel("info_regular", "About", _navigation, typeof(AboutViewModel)));
 
@@ -243,5 +251,19 @@ public partial class MainWindowViewModel : ViewModelBase<MainWindow>, IMainWindo
             DictationState.Injecting => "Typing",
             _ => "Idle",
         };
+    }
+
+    // The notification area lives in the main window, which is hidden whenever the user dictates from
+    // the tray. The floating indicator carries the same news; this covers the window being open.
+    private void ReportRecordingLimit(TimeSpan limit)
+    {
+        var seconds = Math.Round(limit.TotalSeconds);
+
+        _snackbars.Show($"Recording stopped at its {seconds:0} second limit. What it captured was kept.", SnackbarKind.Error);
+    }
+
+    private void ReportPostProcessingSkipped(string reason)
+    {
+        _snackbars.Show($"Post-processing was skipped, so WayType is typing the raw transcription. {reason}", SnackbarKind.Error);
     }
 }

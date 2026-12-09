@@ -14,7 +14,7 @@ public class OpenAiSpeechToTextClientTests
     {
         var (client, handler) = Create(Speech(endpoint: "https://api.example.test/"), _ => StubHttpMessageHandler.Json("""{"text":"ok"}"""));
 
-        await client.TranscribeAsync([1, 2, 3], TestContext.Current.CancellationToken);
+        await client.TranscribeAsync([1, 2, 3], initialPrompt: null, TestContext.Current.CancellationToken);
 
         Assert.Equal("https://api.example.test/v1/audio/transcriptions", handler.RequestUris[0]);
         Assert.Equal("Bearer secret-key", handler.AuthorizationValues[0]);
@@ -25,7 +25,7 @@ public class OpenAiSpeechToTextClientTests
     {
         var (client, handler) = Create(Speech(), _ => StubHttpMessageHandler.Json("""{"text":"ok"}"""));
 
-        await client.TranscribeAsync([1, 2, 3], TestContext.Current.CancellationToken);
+        await client.TranscribeAsync([1, 2, 3], initialPrompt: null, TestContext.Current.CancellationToken);
 
         var body = handler.RequestBodies[0];
 
@@ -45,10 +45,55 @@ public class OpenAiSpeechToTextClientTests
 
         var (client, handler) = Create(settings, _ => StubHttpMessageHandler.Json("""{"text":"ok"}"""));
 
-        await client.TranscribeAsync([1], TestContext.Current.CancellationToken);
+        await client.TranscribeAsync([1], initialPrompt: null, TestContext.Current.CancellationToken);
 
         Assert.Contains("name=language", handler.RequestBodies[0]);
         Assert.Contains("en-US", handler.RequestBodies[0]);
+    }
+
+    [Fact]
+    public async Task TranscribeAsync_WhenAHintIsGiven_SendsTheInitialPromptField()
+    {
+        var (client, handler) = Create(Speech(), _ => StubHttpMessageHandler.Json("""{"text":"ok"}"""));
+
+        await client.TranscribeAsync([1], "ControlR, WayType", TestContext.Current.CancellationToken);
+
+        Assert.Contains("name=initial_prompt", handler.RequestBodies[0]);
+        Assert.Contains("ControlR, WayType", handler.RequestBodies[0]);
+    }
+
+    [Fact]
+    public async Task TranscribeAsync_WhenTheHintIsRejected_RetriesOnceWithoutIt()
+    {
+        var attempts = 0;
+
+        var (client, handler) = Create(Speech(), _ =>
+        {
+            attempts++;
+
+            return attempts == 1
+                ? StubHttpMessageHandler.Json("""{"error":"unknown field initial_prompt"}""", HttpStatusCode.BadRequest)
+                : StubHttpMessageHandler.Json("""{"text":"ok"}""");
+        });
+
+        var text = await client.TranscribeAsync([1], "ControlR", TestContext.Current.CancellationToken);
+
+        Assert.Equal("ok", text);
+        Assert.Equal(2, attempts);
+        Assert.Contains("name=initial_prompt", handler.RequestBodies[0]);
+        Assert.DoesNotContain("name=initial_prompt", handler.RequestBodies[1]);
+    }
+
+    [Fact]
+    public async Task TranscribeAsync_WhenTheHintlessRetryIsRejected_ThrowsFromTheRetry()
+    {
+        var (client, _) = Create(Speech(), _ => StubHttpMessageHandler.Json("""{"error":"bad audio"}""", HttpStatusCode.BadRequest));
+
+        var exception = await Assert.ThrowsAsync<AiEndpointException>(
+            () => client.TranscribeAsync([1], "ControlR", TestContext.Current.CancellationToken));
+
+        Assert.Equal(400, exception.StatusCode);
+        Assert.Contains("bad audio", exception.Detail);
     }
 
     [Fact]
@@ -56,7 +101,7 @@ public class OpenAiSpeechToTextClientTests
     {
         var (client, _) = Create(Speech(), _ => StubHttpMessageHandler.Json("""{"text":"  hello  there "}"""));
 
-        var text = await client.TranscribeAsync([1], TestContext.Current.CancellationToken);
+        var text = await client.TranscribeAsync([1], initialPrompt: null, TestContext.Current.CancellationToken);
 
         Assert.Equal("hello  there", text);
     }
@@ -67,7 +112,7 @@ public class OpenAiSpeechToTextClientTests
         var (client, _) = Create(Speech(), _ => StubHttpMessageHandler.Json("""{"error":"bad model"}""", HttpStatusCode.BadRequest));
 
         var exception = await Assert.ThrowsAsync<AiEndpointException>(
-            () => client.TranscribeAsync([1], TestContext.Current.CancellationToken));
+            () => client.TranscribeAsync([1], initialPrompt: null, TestContext.Current.CancellationToken));
 
         Assert.Equal(400, exception.StatusCode);
         Assert.Contains("bad model", exception.Detail);
@@ -82,7 +127,7 @@ public class OpenAiSpeechToTextClientTests
         var (client, handler) = Create(settings, _ => StubHttpMessageHandler.Json("{}"));
 
         await Assert.ThrowsAsync<AiEndpointException>(
-            () => client.TranscribeAsync([1], TestContext.Current.CancellationToken));
+            () => client.TranscribeAsync([1], initialPrompt: null, TestContext.Current.CancellationToken));
 
         Assert.Empty(handler.RequestUris);
     }
@@ -96,7 +141,7 @@ public class OpenAiSpeechToTextClientTests
 
         var (client, handler) = Create(settings, _ => StubHttpMessageHandler.Json("""{"text":"ok"}"""));
 
-        var text = await client.TranscribeAsync([1], TestContext.Current.CancellationToken);
+        var text = await client.TranscribeAsync([1], initialPrompt: null, TestContext.Current.CancellationToken);
 
         Assert.Equal("ok", text);
         Assert.DoesNotContain("name=model", handler.RequestBodies[0]);
@@ -110,7 +155,7 @@ public class OpenAiSpeechToTextClientTests
 
         var (client, handler) = Create(settings, _ => StubHttpMessageHandler.Json("""{"text":"ok"}"""));
 
-        await client.TranscribeAsync([1], TestContext.Current.CancellationToken);
+        await client.TranscribeAsync([1], initialPrompt: null, TestContext.Current.CancellationToken);
 
         Assert.DoesNotContain("name=model", handler.RequestBodies[0]);
     }
@@ -174,7 +219,7 @@ public class OpenAiTextGenerationClientTests
     {
         var (client, handler) = Create(Post(endpoint: "https://text.example.test"), _ => StubHttpMessageHandler.Json(Choice("cleaned")));
 
-        var text = await client.CompleteAsync("fix this", TestContext.Current.CancellationToken);
+        var text = await client.CompleteAsync("the rules", "fix this", TestContext.Current.CancellationToken);
 
         Assert.Equal("https://text.example.test/v1/chat/completions", handler.RequestUris[0]);
         Assert.Equal("Bearer text-key", handler.AuthorizationValues[0]);
@@ -184,8 +229,24 @@ public class OpenAiTextGenerationClientTests
         var messages = body.RootElement.GetProperty("messages").EnumerateArray().ToArray();
 
         Assert.Equal("qwen3", body.RootElement.GetProperty("model").GetString());
-        Assert.Equal("user", messages[0].GetProperty("role").GetString());
-        Assert.Equal("fix this", messages[0].GetProperty("content").GetString());
+        Assert.Equal(2, messages.Length);
+        Assert.Equal("system", messages[0].GetProperty("role").GetString());
+        Assert.Equal("the rules", messages[0].GetProperty("content").GetString());
+        Assert.Equal("user", messages[1].GetProperty("role").GetString());
+        Assert.Equal("fix this", messages[1].GetProperty("content").GetString());
+    }
+
+    [Fact]
+    public async Task CompleteAsync_WithEmptyInstructions_SendsOnlyTheUserMessage()
+    {
+        var (client, handler) = Create(Post(), _ => StubHttpMessageHandler.Json(Choice("x")));
+
+        await client.CompleteAsync(" ", "fix this", TestContext.Current.CancellationToken);
+
+        using var body = JsonDocument.Parse(handler.RequestBodies[0]);
+        var messages = body.RootElement.GetProperty("messages").EnumerateArray().ToArray();
+
+        Assert.Equal("user", Assert.Single(messages).GetProperty("role").GetString());
     }
 
     [Fact]
@@ -193,7 +254,7 @@ public class OpenAiTextGenerationClientTests
     {
         var (client, handler) = Create(Post(), _ => StubHttpMessageHandler.Json(Choice("x")));
 
-        await client.CompleteAsync("prompt", TestContext.Current.CancellationToken);
+        await client.CompleteAsync("instructions", "prompt", TestContext.Current.CancellationToken);
 
         using var body = JsonDocument.Parse(handler.RequestBodies[0]);
 
@@ -211,7 +272,7 @@ public class OpenAiTextGenerationClientTests
 
         var (client, handler) = Create(settings, _ => StubHttpMessageHandler.Json(Choice("x")));
 
-        await client.CompleteAsync("prompt", TestContext.Current.CancellationToken);
+        await client.CompleteAsync("instructions", "prompt", TestContext.Current.CancellationToken);
 
         using var body = JsonDocument.Parse(handler.RequestBodies[0]);
 
@@ -227,7 +288,7 @@ public class OpenAiTextGenerationClientTests
 
         var (client, handler) = Create(settings, _ => StubHttpMessageHandler.Json(Choice("x")));
 
-        await client.CompleteAsync("prompt", TestContext.Current.CancellationToken);
+        await client.CompleteAsync("instructions", "prompt", TestContext.Current.CancellationToken);
 
         using var body = JsonDocument.Parse(handler.RequestBodies[0]);
 
@@ -244,7 +305,7 @@ public class OpenAiTextGenerationClientTests
         var (client, _) = Create(settings, _ => StubHttpMessageHandler.Json(Choice("x")));
 
         var exception = await Assert.ThrowsAsync<AiEndpointException>(
-            () => client.CompleteAsync("prompt", TestContext.Current.CancellationToken));
+            () => client.CompleteAsync("instructions", "prompt", TestContext.Current.CancellationToken));
 
         Assert.Contains("AdvancedOverridesJson", exception.Message);
     }
@@ -255,7 +316,7 @@ public class OpenAiTextGenerationClientTests
         var (client, _) = Create(Post(), _ => StubHttpMessageHandler.Json("""{"choices":[]}"""));
 
         await Assert.ThrowsAsync<AiEndpointException>(
-            () => client.CompleteAsync("prompt", TestContext.Current.CancellationToken));
+            () => client.CompleteAsync("instructions", "prompt", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -267,7 +328,7 @@ public class OpenAiTextGenerationClientTests
         });
 
         var exception = await Assert.ThrowsAsync<AiEndpointException>(
-            () => client.CompleteAsync("prompt", TestContext.Current.CancellationToken));
+            () => client.CompleteAsync("instructions", "prompt", TestContext.Current.CancellationToken));
 
         Assert.Contains("not valid JSON", exception.Message);
     }
@@ -282,9 +343,10 @@ public class OpenAiTextGenerationClientTests
         handler.Delay = TimeSpan.FromSeconds(30);
 
         var exception = await Assert.ThrowsAsync<AiEndpointException>(
-            () => client.CompleteAsync("prompt", TestContext.Current.CancellationToken));
+            () => client.CompleteAsync("instructions", "prompt", TestContext.Current.CancellationToken));
 
         Assert.Contains("did not answer within 1s", exception.Message);
+        Assert.True(exception.IsTimeout);
     }
 
     [Fact]
@@ -298,7 +360,7 @@ public class OpenAiTextGenerationClientTests
         var (client, handler) = Create(settings, _ => StubHttpMessageHandler.Json(Choice("cleaned")));
         handler.Delay = TimeSpan.FromSeconds(1);
 
-        var text = await client.CompleteAsync("prompt", TestContext.Current.CancellationToken);
+        var text = await client.CompleteAsync("instructions", "prompt", TestContext.Current.CancellationToken);
 
         Assert.Equal("cleaned", text);
     }
